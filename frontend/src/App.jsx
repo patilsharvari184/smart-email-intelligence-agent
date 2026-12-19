@@ -17,34 +17,8 @@ import {
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
-import { getDashboardStats } from "./services/api";
-
-const emails = [
-  {
-    name: "Sarah Johnson",
-    subject: "Interview Schedule Confirmation",
-    message: "Your technical interview has been scheduled for Monday...",
-    category: "Interview",
-    priority: "High",
-    time: "10:30 AM"
-  },
-  {
-    name: "Project Team",
-    subject: "Sprint Review Meeting",
-    message: "Please review the updated project deliverables...",
-    category: "Work",
-    priority: "Medium",
-    time: "09:45 AM"
-  },
-  {
-    name: "Google Cloud",
-    subject: "Your monthly cloud report",
-    message: "Your monthly usage summary is now available...",
-    category: "Updates",
-    priority: "Low",
-    time: "Yesterday"
-  }
-];
+import { getDashboardStats, getEmails } from "./services/api";
+import AIAnalyzer from "./components/AIAnalyzer";
 
 function App() {
 
@@ -59,7 +33,17 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch statistics from FastAPI
+  // Emails state
+  const [emails, setEmails] = useState([]);
+  const [emailsLoading, setEmailsLoading] = useState(true);
+
+  // Search state
+  const [searchTerm, setSearchTerm] = useState("");
+
+  // Priority filter state
+  const [priorityFilter, setPriorityFilter] = useState("All");
+
+  // Fetch dashboard statistics
   useEffect(() => {
     const fetchStats = async () => {
       try {
@@ -67,7 +51,6 @@ function App() {
         setError("");
 
         const data = await getDashboardStats();
-
         setStats(data);
 
       } catch (err) {
@@ -81,18 +64,56 @@ function App() {
     fetchStats();
   }, []);
 
+  // Fetch emails from FastAPI
+  useEffect(() => {
+    const fetchEmails = async () => {
+      try {
+        const data = await getEmails();
+        setEmails(data);
+
+      } catch (err) {
+        console.error("Email API Error:", err);
+      } finally {
+        setEmailsLoading(false);
+      }
+    };
+
+    fetchEmails();
+  }, []);
+
+  // Search and priority filtering
+  const filteredEmails = emails.filter((email) => {
+    const search = searchTerm.toLowerCase();
+
+    const matchesSearch =
+      email.sender.toLowerCase().includes(search) ||
+      email.subject.toLowerCase().includes(search) ||
+      email.preview.toLowerCase().includes(search) ||
+      email.category.toLowerCase().includes(search);
+
+    const matchesPriority =
+      priorityFilter === "All" ||
+      email.priority === priorityFilter;
+
+    return matchesSearch && matchesPriority;
+  });
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex">
 
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-slate-200 p-6 hidden md:block">
+
         <div className="flex items-center gap-3 mb-10">
           <div className="bg-blue-600 p-2 rounded-xl text-white">
             <Sparkles size={22} />
           </div>
+
           <div>
             <h1 className="font-bold text-lg">MailMind</h1>
-            <p className="text-xs text-slate-400">AI Email Assistant</p>
+            <p className="text-xs text-slate-400">
+              AI Email Assistant
+            </p>
           </div>
         </div>
 
@@ -124,9 +145,11 @@ function App() {
 
         <div className="absolute bottom-8 space-y-3">
           <div className="flex items-center gap-3 text-slate-500 text-sm">
-            <Settings size={19} /> Settings
+            <Settings size={19} />
+            Settings
           </div>
         </div>
+
       </aside>
 
       {/* Main Content */}
@@ -134,19 +157,23 @@ function App() {
 
         {/* Header */}
         <header className="flex justify-between items-center mb-10">
+
           <div>
             <p className="text-sm text-slate-400">
               Workspace / Overview
             </p>
+
             <h2 className="text-2xl font-bold mt-1">
               Email Overview
             </h2>
+
             <p className="text-sm text-slate-500 mt-1">
               Your inbox, intelligently organized.
             </p>
           </div>
 
           <div className="flex items-center gap-4">
+
             <button className="p-3 bg-white border border-slate-200 rounded-xl">
               <Bell size={19} />
             </button>
@@ -154,6 +181,7 @@ function App() {
             <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
               S
             </div>
+
           </div>
         </header>
 
@@ -184,8 +212,12 @@ function App() {
               key={label}
               className="bg-white border border-slate-200 rounded-2xl p-5"
             >
+
               <div className="flex justify-between items-center">
-                <p className="text-sm text-slate-500">{label}</p>
+                <p className="text-sm text-slate-500">
+                  {label}
+                </p>
+
                 <Icon size={20} className="text-blue-500" />
               </div>
 
@@ -196,7 +228,9 @@ function App() {
               <p className="text-xs text-slate-400 mt-2">
                 {note}
               </p>
+
             </div>
+
           ))}
 
         </div>
@@ -206,6 +240,7 @@ function App() {
 
           <div className="flex items-center gap-2 mb-3">
             <Sparkles size={20} />
+
             <span className="font-semibold">
               AI Daily Insights
             </span>
@@ -227,6 +262,9 @@ function App() {
 
         </section>
 
+        {/* AI Email Analyzer */}
+        <AIAnalyzer />
+
         {/* Recent Emails */}
         <section className="bg-white border border-slate-200 rounded-2xl p-6">
 
@@ -242,69 +280,111 @@ function App() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
-              <Search size={17} className="text-slate-400" />
+            {/* Priority Filter and Search */}
+            <div className="flex flex-wrap items-center gap-3">
 
-              <input
-                placeholder="Search emails..."
-                className="bg-transparent outline-none text-sm w-40"
-              />
+              <select
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none"
+              >
+                <option value="All">All Priorities</option>
+                <option value="High">High Priority</option>
+                <option value="Medium">Medium Priority</option>
+                <option value="Low">Low Priority</option>
+              </select>
+
+              {/* Search */}
+              <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
+
+                <Search size={17} className="text-slate-400" />
+
+                <input
+                  type="text"
+                  placeholder="Search emails..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="bg-transparent outline-none text-sm w-40"
+                />
+
+              </div>
+
             </div>
 
           </div>
 
+          {/* Email List */}
           <div className="space-y-5">
 
-            {emails.map((email) => (
+            {emailsLoading ? (
 
-              <div
-                key={email.subject}
-                className="border-b border-slate-100 pb-5 last:border-0"
-              >
+              <p className="text-sm text-blue-600">
+                Loading emails...
+              </p>
 
-                <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
+            ) : filteredEmails.length === 0 ? (
 
-                  <div>
-                    <h4 className="font-semibold text-sm">
-                      {email.name}
-                    </h4>
+              <p className="text-sm text-slate-400">
+                No matching emails found.
+              </p>
 
-                    <p className="font-medium text-sm mt-2">
-                      {email.subject}
-                    </p>
+            ) : (
 
-                    <p className="text-xs text-slate-400 mt-1">
-                      {email.message}
-                    </p>
+              filteredEmails.map((email) => (
+
+                <div
+                  key={email.id}
+                  className="border-b border-slate-100 pb-5 last:border-0"
+                >
+
+                  <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
+
+                    <div>
+                      <h4 className="font-semibold text-sm">
+                        {email.sender}
+                      </h4>
+
+                      <p className="font-medium text-sm mt-2">
+                        {email.subject}
+                      </p>
+
+                      <p className="text-xs text-slate-400 mt-1">
+                        {email.preview}
+                      </p>
+                    </div>
+
+                    <div className="flex sm:flex-col items-center sm:items-end gap-3">
+
+                      <span className="text-xs text-slate-400">
+                        {email.time}
+                      </span>
+
+                      <span className={`text-xs px-3 py-1 rounded-full ${
+                        email.priority === "High"
+                          ? "bg-red-50 text-red-600"
+                          : email.priority === "Medium"
+                          ? "bg-amber-50 text-amber-600"
+                          : "bg-green-50 text-green-600"
+                      }`}>
+                        {email.priority} Priority
+                      </span>
+
+                      <span className="text-xs text-slate-500">
+                        {email.category}
+                      </span>
+
+                    </div>
+
                   </div>
 
-                  <div className="flex sm:flex-col items-center sm:items-end gap-3">
-
-                    <span className="text-xs text-slate-400">
-                      {email.time}
-                    </span>
-
-                    <span className={`text-xs px-3 py-1 rounded-full ${
-                      email.priority === "High"
-                        ? "bg-red-50 text-red-600"
-                        : email.priority === "Medium"
-                        ? "bg-amber-50 text-amber-600"
-                        : "bg-green-50 text-green-600"
-                    }`}>
-                      {email.priority} Priority
-                    </span>
-
-                    <span className="text-xs text-slate-500">
-                      {email.category}
-                    </span>
-
-                  </div>
                 </div>
-              </div>
 
-            ))}
+              ))
+
+            )}
 
           </div>
+
         </section>
 
       </main>

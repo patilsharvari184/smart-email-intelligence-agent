@@ -1,12 +1,43 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
+import json
+
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Request
+)
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from app.services.email_ai import analyze_email
+from app.services.gmail_service import (
+    create_google_flow,
+    save_credentials
+)
+
+
+# OAuth state storage for local single-process development
+OAUTH_STATES = {}
+
+
+# Email analysis request schema
+class EmailAnalysisRequest(BaseModel):
+    email_content: str = Field(
+        min_length=1,
+        description="Email content to analyze"
+    )
+
+
+# FastAPI application
 app = FastAPI(
     title="Smart Email Intelligence Agent",
     description="AI-powered email intelligence system",
     version="1.0.0"
 )
 
+
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
@@ -16,6 +47,7 @@ app.add_middleware(
 )
 
 
+# Home endpoint
 @app.get("/")
 async def home():
     return {
@@ -24,6 +56,7 @@ async def home():
     }
 
 
+# Health check
 @app.get("/health")
 async def health_check():
     return {
@@ -32,6 +65,7 @@ async def health_check():
     }
 
 
+# Dashboard statistics
 @app.get("/api/dashboard/stats")
 async def dashboard_stats():
     return {
@@ -41,6 +75,8 @@ async def dashboard_stats():
         "processed": 108
     }
 
+
+# Sample emails endpoint
 @app.get("/api/emails")
 async def get_emails():
     return [
@@ -75,3 +111,93 @@ async def get_emails():
             "status": "Read"
         }
     ]
+
+
+# Gemini email analysis
+@app.post("/api/emails/analyze")
+async def analyze_email_endpoint(request: EmailAnalysisRequest):
+    try:
+        result = await analyze_email(request.email_content)
+        return json.loads(result)
+
+    except json.JSONDecodeError:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini returned an invalid JSON response."
+        )
+
+    except Exception as e:
+        print("GEMINI ERROR:", repr(e))
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to analyze email. Please check the AI service."
+        )
+
+
+# Google OAuth login
+@app.get("/api/auth/google/login")
+async def google_login():
+    try:
+        flow = create_google_flow()
+
+        authorization_url, state = flow.authorization_url(
+            access_type="offline",
+            include_granted_scopes="true",
+            prompt="consent"
+        )
+
+        OAUTH_STATES[state] = flow.code_verifier
+
+        return RedirectResponse(authorization_url)
+
+    except Exception as e:
+        print("GOOGLE LOGIN ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to start Google authentication."
+        )
+
+# Google OAuth callback
+@app.get("/api/auth/google/callback")
+async def google_callback(request: Request):
+    try:
+        state = request.query_params.get("state")
+
+        if not state or state not in OAUTH_STATES:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid or expired OAuth state."
+            )
+
+        code_verifier = OAUTH_STATES.pop(state)
+
+        flow = create_google_flow(state=state)
+
+        # Restore PKCE verifier from the login request
+        flow.code_verifier = code_verifier
+
+        flow.fetch_token(
+            authorization_response=str(request.url)
+        )
+
+        credentials = flow.credentials
+
+        save_credentials(credentials)
+
+        return {
+            "status": "success",
+            "message": "Gmail connected successfully!",
+            "email_connected": True
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print("GOOGLE CALLBACK ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Google authentication failed."
+        )
