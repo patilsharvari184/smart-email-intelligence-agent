@@ -1,18 +1,26 @@
-
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="Smart Email Intelligence Agent",
-    description="An AI-powered email intelligence and automation system",
+    description="AI-powered email intelligence system",
     version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
 @app.get("/")
 async def home():
     return {
-        "message": "Welcome to Smart Email Intelligence Agent!",
-        "status": "running"
+        "message": "Smart Email Intelligence Agent is running!",
+        "status": "success"
     }
 
 
