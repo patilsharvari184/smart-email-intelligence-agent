@@ -27,4 +27,21 @@ export const analyzeEmail = async (emailContent) => {
   return response.data;
 };
 
+export const getGmailEmails = async (limit = 20) => {
+  const response = await api.get("/api/emails/gmail", {
+    params: { limit }
+  });
+
+  return response.data;
+};
+
 export default api;
+
+// Get Sent Emails
+export const getSentEmails = async (limit = 20) => {
+  const response = await api.get("/api/emails/sent", {
+    params: { limit },
+  });
+
+  return response.data;
+};

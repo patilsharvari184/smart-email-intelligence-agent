@@ -1,4 +1,3 @@
-
 import json
 
 from fastapi import (
@@ -9,13 +8,15 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
+from app.services.gmail_service import fetch_recent_emails
 
 from app.services.email_ai import analyze_email
 from app.services.gmail_service import (
     create_google_flow,
-    save_credentials
+    save_credentials,
+    fetch_recent_emails,
+    fetch_sent_emails
 )
-
 
 # OAuth state storage for local single-process development
 OAUTH_STATES = {}
@@ -201,3 +202,63 @@ async def google_callback(request: Request):
             status_code=500,
             detail="Google authentication failed."
         )
+
+@app.get("/api/emails/gmail")
+async def get_gmail_emails(limit: int = 20):
+
+    try:
+        if limit < 1 or limit > 50:
+            raise HTTPException(
+                status_code=400,
+                detail="Limit must be between 1 and 50."
+            )
+
+        emails = fetch_recent_emails(max_results=limit)
+
+        return {
+            "status": "success",
+            "total": len(emails),
+            "emails": emails
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print("GMAIL FETCH ERROR:", repr(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch Gmail messages."
+        )        
+
+@app.get("/api/emails/sent")
+def get_sent_emails(limit: int = 20):
+    if limit < 1 or limit > 50:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 50."
+        )
+
+    try:
+        emails = fetch_sent_emails(max_results=limit)
+
+        return {
+            "status": "success",
+            "total": len(emails),
+            "emails": emails
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=401,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        print("Sent emails fetch error:", error)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch sent emails."
+        )        

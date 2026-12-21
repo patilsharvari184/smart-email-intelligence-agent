@@ -1,61 +1,739 @@
 
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Inbox,
   Star,
   Send,
-  FileText,
+  CheckSquare,
+  BrainCircuit,
   Settings,
-  Search,
-  Bell,
   Sparkles,
-  ArrowUpRight,
+  Mail,
   Clock,
   AlertCircle,
   CheckCircle2,
-  Mail
+  ArrowUpRight,
+  RefreshCw,
+  Search,
+  CalendarDays,
+  Activity,
+  MailCheck,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
-import { getDashboardStats, getEmails } from "./services/api";
+import Sidebar from "./components/layout/Sidebar";
+import Topbar from "./components/layout/Topbar";
 import AIAnalyzer from "./components/AIAnalyzer";
 
-function App() {
+import {
+  getDashboardStats,
+  getGmailEmails,
+  getSentEmails,
+} from "./services/api";
 
-  // Dashboard statistics state
+
+/* --------------------------------------------------
+   EMAIL HELPERS
+-------------------------------------------------- */
+
+function cleanEmailText(text = "") {
+  return String(text)
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+
+function cleanEmailPreview(text = "") {
+  return cleanEmailText(text)
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\bwww\.\S+/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+
+function getEmailPreview(email) {
+  const preview = cleanEmailPreview(
+    email.snippet || email.body || ""
+  );
+
+  return preview || "No readable message preview available.";
+}
+
+
+function formatEmailDate(date) {
+  if (!date) return "";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) return date;
+
+  return parsed.toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+
+/* --------------------------------------------------
+   STAT CARD
+-------------------------------------------------- */
+
+function StatCard({ title, value, subtitle, icon: Icon, color }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-card-top">
+        <span>{title}</span>
+
+        <div className={`stat-icon ${color}`}>
+          <Icon size={19} />
+        </div>
+      </div>
+
+      <h3>{value}</h3>
+      <p>{subtitle}</p>
+    </div>
+  );
+}
+
+
+/* --------------------------------------------------
+   OVERVIEW
+-------------------------------------------------- */
+
+function Overview({ stats, loading, emails }) {
+  const unread = emails.filter((email) => email.is_unread).length;
+
+  return (
+    <div className="page-content overview-page">
+      <div className="section-heading">
+        <div>
+          <h3>Workspace Overview</h3>
+          <p>A quick look at your email activity.</p>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <StatCard
+          title="Total Emails"
+          value={loading ? "..." : stats.total_emails}
+          subtitle="Fetched from Gmail"
+          icon={Mail}
+          color="purple"
+        />
+
+        <StatCard
+          title="Unread Emails"
+          value={unread}
+          subtitle="Waiting for your attention"
+          icon={MailCheck}
+          color="blue"
+        />
+
+        <StatCard
+          title="High Priority"
+          value={loading ? "..." : stats.high_priority}
+          subtitle="Needs attention"
+          icon={AlertCircle}
+          color="orange"
+        />
+
+        <StatCard
+          title="AI Processed"
+          value={loading ? "..." : stats.processed}
+          subtitle="Analyzed by AI"
+          icon={CheckCircle2}
+          color="green"
+        />
+      </div>
+
+      <div className="overview-grid">
+        <section className="content-card daily-briefing-card">
+          <div className="card-heading">
+            <div className="heading-icon">
+              <Sparkles size={19} />
+            </div>
+
+            <div>
+              <h3>Daily AI Briefing</h3>
+              <p>Your email intelligence at a glance.</p>
+            </div>
+          </div>
+
+          <div className="briefing-placeholder">
+            <BrainCircuit size={32} />
+
+            <h4>Your daily briefing will appear here.</h4>
+
+            <p>
+              Once your emails are analyzed, MailMind will
+              highlight important updates, pending actions,
+              and upcoming deadlines.
+            </p>
+          </div>
+        </section>
+
+        <section className="content-card">
+          <div className="card-heading">
+            <div className="heading-icon blue">
+              <Activity size={19} />
+            </div>
+
+            <div>
+              <h3>Email Activity</h3>
+              <p>Your current inbox snapshot.</p>
+            </div>
+          </div>
+
+          <div className="activity-row">
+            <span>Fetched emails</span>
+            <strong>{emails.length}</strong>
+          </div>
+
+          <div className="activity-row">
+            <span>Unread emails</span>
+            <strong>{unread}</strong>
+          </div>
+
+          <div className="activity-row">
+            <span>Read emails</span>
+            <strong>{emails.length - unread}</strong>
+          </div>
+
+          <div className="activity-note">
+            <CheckCircle2 size={15} />
+            Gmail data loaded from your account.
+          </div>
+        </section>
+      </div>
+
+      <section className="content-card quick-actions-card">
+        <div className="card-heading">
+          <div>
+            <h3>What would you like to do?</h3>
+            <p>Quick access to your email workspace.</p>
+          </div>
+        </div>
+
+        <div className="quick-actions">
+          <div className="quick-action">
+            <Inbox size={20} />
+            <span>Organize inbox</span>
+          </div>
+
+          <div className="quick-action">
+            <CheckSquare size={20} />
+            <span>Review tasks</span>
+          </div>
+
+          <div className="quick-action">
+            <BrainCircuit size={20} />
+            <span>Explore insights</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+
+/* --------------------------------------------------
+   SMART INBOX
+-------------------------------------------------- */
+
+function SmartInbox({
+  emails,
+  loading,
+  error,
+  selectedEmail,
+  onSelectEmail,
+  onRefresh,
+  refreshing,
+  searchTerm,
+  onSearchChange,
+}) {
+  const [filter, setFilter] = useState("All");
+
+  const filtered = emails.filter((email) => {
+    const search = searchTerm.toLowerCase();
+
+    const matchesSearch = [
+      email.sender,
+      email.subject,
+      email.snippet,
+      email.body,
+    ].some((value) =>
+      (value || "").toLowerCase().includes(search)
+    );
+
+    const matchesFilter =
+      filter === "All" ||
+      (filter === "Unread" && email.is_unread) ||
+      (filter === "Read" && !email.is_unread);
+
+    return matchesSearch && matchesFilter;
+  });
+
+  return (
+    <div className="page-content">
+      <div className="smart-inbox-layout">
+
+        {/* LEFT: EMAIL LIST */}
+
+        <section className="content-card inbox-panel">
+          <div className="email-toolbar">
+            <div>
+              <h3>Inbox</h3>
+              <p>{emails.length} emails fetched from Gmail</p>
+            </div>
+
+            <button
+              className="primary-button"
+              onClick={onRefresh}
+              disabled={refreshing}
+            >
+              <RefreshCw
+                size={15}
+                className={refreshing ? "spin" : ""}
+              />
+              Refresh
+            </button>
+          </div>
+
+          <div className="inbox-controls">
+            <div className="inbox-search">
+              <Search size={16} />
+
+              <input
+                value={searchTerm}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Search emails..."
+              />
+            </div>
+
+            <div className="filter-tabs">
+              {["All", "Unread", "Read"].map((item) => (
+                <button
+                  key={item}
+                  className={filter === item ? "filter-active" : ""}
+                  onClick={() => setFilter(item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <p className="error-message">{error}</p>
+          )}
+
+          <div className="email-list">
+            {loading ? (
+              <p className="empty-message">
+                Loading Gmail messages...
+              </p>
+            ) : filtered.length === 0 ? (
+              <p className="empty-message">
+                No matching emails found.
+              </p>
+            ) : (
+              filtered.map((email) => (
+                <button
+                  key={email.id}
+                  onClick={() => onSelectEmail(email)}
+                  className={`email-row ${
+                    selectedEmail?.id === email.id
+                      ? "email-selected"
+                      : ""
+                  }`}
+                >
+                  <div className="email-avatar">
+                    {(email.sender || "?")
+                      .charAt(0)
+                      .toUpperCase()}
+                  </div>
+
+                  <div className="email-main">
+                    <div className="email-row-top">
+                      <strong>
+                        {email.sender || "Unknown sender"}
+                      </strong>
+
+                      <span>
+                        {formatEmailDate(
+                          email.received_at || email.date
+                        )}
+                      </span>
+                    </div>
+
+                    <h4>
+                      {email.subject || "(No subject)"}
+                    </h4>
+
+                    <p>
+                      {cleanEmailText(
+                        email.snippet || email.body || ""
+                      ).slice(0, 140)}
+                    </p>
+                  </div>
+
+                  {email.is_unread && (
+                    <span className="unread-dot" />
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT: AI ANALYZER */}
+
+        <section className="content-card inbox-ai-panel">
+          <div className="ai-panel-heading">
+            <div className="heading-icon">
+              <Sparkles size={19} />
+            </div>
+
+            <div>
+              <h3>AI Assistant</h3>
+              <p>Understand your emails with Gemini AI.</p>
+            </div>
+          </div>
+
+          {selectedEmail ? (
+            <div className="inbox-analyzer-content">
+              <AIAnalyzer
+                selectedEmail={selectedEmail}
+                onClearSelection={() => onSelectEmail(null)}
+              />
+            </div>
+          ) : (
+            <div className="ai-empty-state">
+              <div className="ai-empty-icon">
+                <BrainCircuit size={38} />
+              </div>
+
+              <h3>Your AI assistant is ready</h3>
+
+              <p>
+                Select an email from your inbox to summarize
+                it, detect its priority, and identify action items.
+              </p>
+
+              <div className="ai-suggestions">
+                <span>Summarize email</span>
+                <span>Detect priority</span>
+                <span>Extract actions</span>
+              </div>
+            </div>
+          )}
+        </section>
+
+      </div>
+    </div>
+  );
+}
+
+
+/* --------------------------------------------------
+   SENT EMAILS
+-------------------------------------------------- */
+
+function SentEmails({
+  emails,
+  loading,
+  error,
+  onRefresh,
+  refreshing,
+}) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedEmail, setSelectedEmail] = useState(null);
+
+  const filteredEmails = emails.filter((email) => {
+    const search = searchTerm.toLowerCase().trim();
+
+    if (!search) return true;
+
+    return [
+      email.to,
+      email.subject,
+      email.snippet,
+      email.body,
+    ].some((value) =>
+      (value || "").toLowerCase().includes(search)
+    );
+  });
+
+  // Keep the selected email synchronized after refreshing.
+  const currentSelectedEmail = selectedEmail
+    ? emails.find((email) => email.id === selectedEmail.id) ||
+      selectedEmail
+    : null;
+
+  return (
+    <div className="page-content">
+      <section className="content-card inbox-panel">
+
+        {/* HEADER */}
+
+        <div className="email-toolbar">
+          <div>
+            <h3>Sent Emails</h3>
+            <p>{emails.length} messages fetched from Gmail Sent</p>
+          </div>
+
+          <button
+            className="primary-button"
+            onClick={onRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              size={15}
+              className={refreshing ? "spin" : ""}
+            />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        {/* SEARCH */}
+
+        <div className="inbox-controls">
+          <div className="inbox-search">
+            <Search size={16} />
+
+            <input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search sent emails..."
+            />
+          </div>
+        </div>
+
+        {/* ERROR */}
+
+        {error && (
+          <p className="error-message">{error}</p>
+        )}
+
+        {/* EMAIL LIST */}
+
+        <div className="email-list">
+          {loading ? (
+            <p className="empty-message">
+              Loading sent emails...
+            </p>
+          ) : filteredEmails.length === 0 ? (
+            <p className="empty-message">
+              {emails.length === 0
+                ? "No sent emails found."
+                : "No matching sent emails found."}
+            </p>
+          ) : (
+            filteredEmails.map((email) => {
+              const preview = getEmailPreview(email);
+
+              return (
+                <button
+                  type="button"
+                  className={`email-row ${
+                    currentSelectedEmail?.id === email.id
+                      ? "email-selected"
+                      : ""
+                  }`}
+                  key={email.id}
+                  onClick={() => setSelectedEmail(email)}
+                >
+                  <div className="email-avatar">
+                    {(email.to || "?")
+                      .trim()
+                      .charAt(0)
+                      .toUpperCase()}
+                  </div>
+
+                  <div className="email-main">
+                    <div className="email-row-top">
+                      <strong>
+                        To: {email.to || "Unknown recipient"}
+                      </strong>
+
+                      <span>
+                        {formatEmailDate(
+                          email.received_at || email.date
+                        )}
+                      </span>
+                    </div>
+
+                    <h4>
+                      {email.subject || "(No subject)"}
+                    </h4>
+
+                    <p>
+                      {preview.length > 160
+                        ? `${preview.slice(0, 160)}...`
+                        : preview}
+                    </p>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* EMAIL DETAILS */}
+
+        {currentSelectedEmail && (
+          <div className="content-card sent-email-details">
+
+            <div className="email-toolbar">
+              <div>
+                <h3>Email Details</h3>
+                <p>Full message content</p>
+              </div>
+
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setSelectedEmail(null)}
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="sent-email-meta">
+
+              <p>
+                <strong>To:</strong>{" "}
+                {currentSelectedEmail.to || "Unknown recipient"}
+              </p>
+
+              {currentSelectedEmail.cc && (
+                <p>
+                  <strong>CC:</strong>{" "}
+                  {currentSelectedEmail.cc}
+                </p>
+              )}
+
+              <p>
+                <strong>Subject:</strong>{" "}
+                {currentSelectedEmail.subject || "(No subject)"}
+              </p>
+
+              <p>
+                <strong>Date:</strong>{" "}
+                {formatEmailDate(
+                  currentSelectedEmail.received_at ||
+                  currentSelectedEmail.date
+                ) || "Unknown date"}
+              </p>
+
+            </div>
+
+            <div className="sent-email-body">
+              {currentSelectedEmail.body?.trim() ? (
+                cleanEmailText(currentSelectedEmail.body)
+              ) : currentSelectedEmail.snippet?.trim() ? (
+                cleanEmailText(currentSelectedEmail.snippet)
+              ) : (
+                <p className="empty-message">
+                  Gmail did not provide readable message content
+                  for this email.
+                </p>
+              )}
+            </div>
+
+          </div>
+        )}
+
+      </section>
+    </div>
+  );
+}
+
+
+/* --------------------------------------------------
+   EMPTY PAGE
+-------------------------------------------------- */
+
+function EmptyPage({ title, description, icon: Icon }) {
+  return (
+    <div className="page-content">
+      <section className="content-card empty-page">
+        <div className="empty-page-icon">
+          <Icon size={30} />
+        </div>
+
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </section>
+    </div>
+  );
+}
+
+
+/* --------------------------------------------------
+   MAIN APP
+-------------------------------------------------- */
+
+function App() {
+  const [activePage, setActivePage] = useState("Overview");
+
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("mailmind-theme") || "light"
+  );
+
   const [stats, setStats] = useState({
     total_emails: 0,
     high_priority: 0,
     pending_replies: 0,
-    processed: 0
+    processed: 0,
   });
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  // Emails state
   const [emails, setEmails] = useState([]);
-  const [emailsLoading, setEmailsLoading] = useState(true);
 
-  // Search state
+  const [sentEmails, setSentEmails] = useState([]);
+  const [sentLoading, setSentLoading] = useState(false);
+  const [sentError, setSentError] = useState("");
+  const [sentRefreshing, setSentRefreshing] = useState(false);
+
+  const [emailsLoading, setEmailsLoading] = useState(true);
+  const [emailError, setEmailError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [selectedEmail, setSelectedEmail] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
 
-  // Priority filter state
-  const [priorityFilter, setPriorityFilter] = useState("All");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  // Fetch dashboard statistics
+
+  /* THEME */
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("mailmind-theme", theme);
+  }, [theme]);
+
+
+  /* DASHBOARD STATISTICS */
+
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        setLoading(true);
-        setError("");
-
         const data = await getDashboardStats();
         setStats(data);
-
-      } catch (err) {
-        console.error("Dashboard API Error:", err);
-        setError("Unable to load dashboard statistics.");
+      } catch (error) {
+        console.error("Dashboard API error:", error);
       } finally {
         setLoading(false);
       }
@@ -64,332 +742,220 @@ function App() {
     fetchStats();
   }, []);
 
-  // Fetch emails from FastAPI
+
+  /* FETCH INBOX EMAILS */
+
+  const fetchEmails = async (isRefresh = false) => {
+    try {
+      if (isRefresh) setRefreshing(true);
+      else setEmailsLoading(true);
+
+      setEmailError("");
+
+      const data = await getGmailEmails(20);
+      const messages = data.emails || [];
+
+      setEmails(messages);
+
+      setStats((previous) => ({
+        ...previous,
+        total_emails: data.total ?? messages.length,
+      }));
+
+    } catch (error) {
+      console.error("Gmail fetch error:", error);
+
+      setEmailError(
+        error.response?.data?.detail ||
+        "Unable to fetch Gmail messages. Check your Gmail connection."
+      );
+
+    } finally {
+      setEmailsLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+
   useEffect(() => {
-    const fetchEmails = async () => {
-      try {
-        const data = await getEmails();
-        setEmails(data);
-
-      } catch (err) {
-        console.error("Email API Error:", err);
-      } finally {
-        setEmailsLoading(false);
-      }
-    };
-
     fetchEmails();
   }, []);
 
-  // Search and priority filtering
-  const filteredEmails = emails.filter((email) => {
-    const search = searchTerm.toLowerCase();
 
-    const matchesSearch =
-      email.sender.toLowerCase().includes(search) ||
-      email.subject.toLowerCase().includes(search) ||
-      email.preview.toLowerCase().includes(search) ||
-      email.category.toLowerCase().includes(search);
+  /* FETCH SENT EMAILS */
 
-    const matchesPriority =
-      priorityFilter === "All" ||
-      email.priority === priorityFilter;
+  const fetchSentEmails = async (isRefresh = false) => {
+    try {
+      if (isRefresh) {
+        setSentRefreshing(true);
+      } else {
+        setSentLoading(true);
+      }
 
-    return matchesSearch && matchesPriority;
-  });
+      setSentError("");
+
+      const data = await getSentEmails(20);
+
+      setSentEmails(data.emails || []);
+
+    } catch (error) {
+      console.error("Sent emails fetch error:", error);
+
+      setSentError(
+        error.response?.data?.detail ||
+        "Unable to fetch sent emails. Check your Gmail connection."
+      );
+
+    } finally {
+      setSentLoading(false);
+      setSentRefreshing(false);
+    }
+  };
+
+
+  /* LOAD SENT EMAILS WHEN SENT PAGE OPENS */
+
+  useEffect(() => {
+    if (activePage === "Sent") {
+      fetchSentEmails();
+    }
+  }, [activePage]);
+
+
+  const handleSelectEmail = (email) => {
+    setSelectedEmail(email);
+  };
+
+
+  /* PAGE ROUTING */
+
+  const renderPage = () => {
+    switch (activePage) {
+
+      case "Overview":
+        return (
+          <Overview
+            stats={stats}
+            loading={loading}
+            emails={emails}
+          />
+        );
+
+
+      case "Smart Inbox":
+        return (
+          <SmartInbox
+            emails={emails}
+            loading={emailsLoading}
+            error={emailError}
+            selectedEmail={selectedEmail}
+            onSelectEmail={handleSelectEmail}
+            onRefresh={() => fetchEmails(true)}
+            refreshing={refreshing}
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+          />
+        );
+
+
+      case "Important":
+        return (
+          <EmptyPage
+            title="Important Emails"
+            description="Your analyzed high-priority emails will appear here. Priority analysis and saved results will be connected in the next development phase."
+            icon={Star}
+          />
+        );
+
+
+      case "Action Center":
+        return (
+          <EmptyPage
+            title="Action Center"
+            description="Tasks, deadlines, and follow-up reminders extracted from your emails will appear here."
+            icon={CheckSquare}
+          />
+        );
+
+
+      case "Sent":
+        return (
+          <SentEmails
+            emails={sentEmails}
+            loading={sentLoading}
+            error={sentError}
+            onRefresh={() => fetchSentEmails(true)}
+            refreshing={sentRefreshing}
+          />
+        );
+
+
+      case "AI Insights":
+        return (
+          <EmptyPage
+            title="AI Insights"
+            description="Email trends, research results, and daily AI briefings will appear here as the agent workflows are implemented."
+            icon={BrainCircuit}
+          />
+        );
+
+
+      case "Settings":
+        return (
+          <EmptyPage
+            title="Settings"
+            description="Manage your MailMind appearance and preferences. Use the theme toggle in the top bar to switch themes."
+            icon={Settings}
+          />
+        );
+
+
+      default:
+        return null;
+    }
+  };
+
+
+  /* MAIN LAYOUT */
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex">
-
-      {/* Sidebar */}
-      <aside className="w-64 bg-white border-r border-slate-200 p-6 hidden md:block">
-
-        <div className="flex items-center gap-3 mb-10">
-          <div className="bg-blue-600 p-2 rounded-xl text-white">
-            <Sparkles size={22} />
-          </div>
-
-          <div>
-            <h1 className="font-bold text-lg">MailMind</h1>
-            <p className="text-xs text-slate-400">
-              AI Email Assistant
-            </p>
-          </div>
-        </div>
-
-        <p className="text-xs font-semibold text-slate-400 mb-4">
-          WORKSPACE
-        </p>
-
-        <nav className="space-y-2">
-          {[
-            [LayoutDashboard, "Overview"],
-            [Inbox, "Smart Inbox"],
-            [Star, "Important"],
-            [Send, "Sent"],
-            [FileText, "AI Insights"]
-          ].map(([Icon, label], index) => (
-            <div
-              key={label}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer ${
-                index === 0
-                  ? "bg-blue-50 text-blue-600 font-semibold"
-                  : "text-slate-500 hover:bg-slate-50"
-              }`}
-            >
-              <Icon size={19} />
-              <span className="text-sm">{label}</span>
-            </div>
-          ))}
-        </nav>
-
-        <div className="absolute bottom-8 space-y-3">
-          <div className="flex items-center gap-3 text-slate-500 text-sm">
-            <Settings size={19} />
-            Settings
-          </div>
-        </div>
-
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 p-6 md:p-10 min-w-0">
-
-        {/* Header */}
-        <header className="flex justify-between items-center mb-10">
-
-          <div>
-            <p className="text-sm text-slate-400">
-              Workspace / Overview
-            </p>
-
-            <h2 className="text-2xl font-bold mt-1">
-              Email Overview
-            </h2>
-
-            <p className="text-sm text-slate-500 mt-1">
-              Your inbox, intelligently organized.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-4">
-
-            <button className="p-3 bg-white border border-slate-200 rounded-xl">
-              <Bell size={19} />
-            </button>
-
-            <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
-              S
-            </div>
-
-          </div>
-        </header>
-
-        {/* API Loading and Error Messages */}
-        {loading && (
-          <p className="text-sm text-blue-600 mb-4">
-            Loading dashboard statistics...
-          </p>
-        )}
-
-        {error && (
-          <p className="text-sm text-red-600 bg-red-50 p-3 rounded-lg mb-4">
-            {error}
-          </p>
-        )}
-
-        {/* Statistics Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
-
-          {[
-            ["Total Emails", stats.total_emails, Mail, "All received emails"],
-            ["High Priority", stats.high_priority, AlertCircle, "Needs attention"],
-            ["Pending Replies", stats.pending_replies, Clock, "Awaiting response"],
-            ["Processed", stats.processed, CheckCircle2, "Analyzed by AI"]
-          ].map(([label, value, Icon, note]) => (
-
-            <div
-              key={label}
-              className="bg-white border border-slate-200 rounded-2xl p-5"
-            >
-
-              <div className="flex justify-between items-center">
-                <p className="text-sm text-slate-500">
-                  {label}
-                </p>
-
-                <Icon size={20} className="text-blue-500" />
-              </div>
-
-              <h3 className="text-3xl font-bold mt-4">
-                {loading ? "..." : value}
-              </h3>
-
-              <p className="text-xs text-slate-400 mt-2">
-                {note}
-              </p>
-
-            </div>
-
-          ))}
-
-        </div>
-
-        {/* AI Insights */}
-        <section className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white mb-8">
-
-          <div className="flex items-center gap-2 mb-3">
-            <Sparkles size={20} />
-
-            <span className="font-semibold">
-              AI Daily Insights
-            </span>
-          </div>
-
-          <h3 className="text-xl font-bold mb-2">
-            Your inbox, simplified.
-          </h3>
-
-          <p className="text-sm text-blue-100">
-            Your AI assistant will summarize important emails,
-            detect priorities and identify pending actions here.
-          </p>
-
-          <button className="mt-5 bg-white text-blue-700 px-5 py-2 rounded-lg text-sm font-semibold">
-            Explore AI Insights
-            <ArrowUpRight size={16} className="inline ml-1" />
-          </button>
-
-        </section>
-
-        {/* AI Email Analyzer */}
-        <AIAnalyzer />
-
-        {/* Recent Emails */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-6">
-
-          <div className="flex flex-col sm:flex-row justify-between gap-4 mb-6">
-
-            <div>
-              <h3 className="font-bold text-lg">
-                Recent Emails
-              </h3>
-
-              <p className="text-sm text-slate-400">
-                Your latest email activity
-              </p>
-            </div>
-
-            {/* Priority Filter and Search */}
-            <div className="flex flex-wrap items-center gap-3">
-
-              <select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none"
-              >
-                <option value="All">All Priorities</option>
-                <option value="High">High Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="Low">Low Priority</option>
-              </select>
-
-              {/* Search */}
-              <div className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
-
-                <Search size={17} className="text-slate-400" />
-
-                <input
-                  type="text"
-                  placeholder="Search emails..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="bg-transparent outline-none text-sm w-40"
-                />
-
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* Email List */}
-          <div className="space-y-5">
-
-            {emailsLoading ? (
-
-              <p className="text-sm text-blue-600">
-                Loading emails...
-              </p>
-
-            ) : filteredEmails.length === 0 ? (
-
-              <p className="text-sm text-slate-400">
-                No matching emails found.
-              </p>
-
-            ) : (
-
-              filteredEmails.map((email) => (
-
-                <div
-                  key={email.id}
-                  className="border-b border-slate-100 pb-5 last:border-0"
-                >
-
-                  <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
-
-                    <div>
-                      <h4 className="font-semibold text-sm">
-                        {email.sender}
-                      </h4>
-
-                      <p className="font-medium text-sm mt-2">
-                        {email.subject}
-                      </p>
-
-                      <p className="text-xs text-slate-400 mt-1">
-                        {email.preview}
-                      </p>
-                    </div>
-
-                    <div className="flex sm:flex-col items-center sm:items-end gap-3">
-
-                      <span className="text-xs text-slate-400">
-                        {email.time}
-                      </span>
-
-                      <span className={`text-xs px-3 py-1 rounded-full ${
-                        email.priority === "High"
-                          ? "bg-red-50 text-red-600"
-                          : email.priority === "Medium"
-                          ? "bg-amber-50 text-amber-600"
-                          : "bg-green-50 text-green-600"
-                      }`}>
-                        {email.priority} Priority
-                      </span>
-
-                      <span className="text-xs text-slate-500">
-                        {email.category}
-                      </span>
-
-                    </div>
-
-                  </div>
-
-                </div>
-
-              ))
-
-            )}
-
-          </div>
-
-        </section>
+    <div className="app-layout">
+
+      <Sidebar
+        activePage={activePage}
+        onNavigate={(page) => {
+          if (page === "__toggle_sidebar") {
+            setSidebarCollapsed((value) => !value);
+          } else {
+            setActivePage(page);
+          }
+        }}
+        collapsed={sidebarCollapsed}
+      />
+
+      <main
+        className={`app-main ${
+          sidebarCollapsed ? "sidebar-is-collapsed" : ""
+        }`}
+      >
+        <Topbar
+          activePage={activePage}
+          theme={theme}
+          onToggleTheme={() =>
+            setTheme((current) =>
+              current === "dark" ? "light" : "dark"
+            )
+          }
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+        />
+
+        {renderPage()}
 
       </main>
     </div>
   );
 }
+
 
 export default App;
