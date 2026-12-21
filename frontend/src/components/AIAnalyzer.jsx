@@ -17,18 +17,21 @@ import {
   Check,
 } from "lucide-react";
 
-function AIAnalyzer({ selectedEmail, onClearSelection }) {
+function AIAnalyzer({
+  selectedEmail,
+  onClearSelection,
+  onAnalysisComplete,
+}) {
   const [emailContent, setEmailContent] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [completedItems, setCompletedItems] = useState([]);
 
-  // New UI states
   const [activeTab, setActiveTab] = useState("summary");
   const [showEditor, setShowEditor] = useState(true);
 
-  // Automatically load selected Gmail email
+  // Load selected Gmail email
   useEffect(() => {
     if (selectedEmail) {
       const content = `
@@ -64,17 +67,19 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
       const data = await analyzeEmail(emailContent);
 
       setResult(data);
+
+      // Share successful analysis with parent component
+      onAnalysisComplete?.(selectedEmail, data);
+
       setActiveTab("summary");
       setShowEditor(false);
-
     } catch (err) {
       console.error("AI Analysis Error:", err);
 
       setError(
         err.response?.data?.detail ||
-        "Unable to analyze email. Please try again."
+          "Unable to analyze email. Please try again."
       );
-
     } finally {
       setLoading(false);
     }
@@ -118,11 +123,9 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
 
   return (
     <section className="ai-analyzer">
-
       {/* Selected Email */}
       {selectedEmail && (
         <div className="selected-email-card">
-
           <div className="selected-email-top">
             <div className="selected-email-icon">
               <Mail size={16} />
@@ -157,13 +160,11 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
               From: {selectedEmail.sender || "Unknown sender"}
             </span>
           </div>
-
         </div>
       )}
 
       {/* Email Content Input */}
       <div className="analyzer-input-section">
-
         <div className="analyzer-input-heading">
           <label className="analyzer-label">
             <FileText size={15} />
@@ -233,7 +234,6 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
             </button>
           </div>
         )}
-
       </div>
 
       {/* Loading State */}
@@ -254,7 +254,6 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
       {/* Analysis Results */}
       {result && (
         <div className="analysis-results">
-
           <div className="results-heading">
             <div>
               <span className="results-eyebrow">
@@ -272,7 +271,6 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
 
           {/* Result Tabs */}
           <div className="result-tabs">
-
             <button
               type="button"
               className={activeTab === "summary" ? "active" : ""}
@@ -303,22 +301,21 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
               <Flag size={14} />
               Details
             </button>
-
           </div>
 
           {/* SUMMARY TAB */}
           {activeTab === "summary" && (
             <div className="tab-content">
-
               <div className="analysis-meta-grid">
-
                 <div className="analysis-meta-card">
                   <div className="meta-card-label">
                     <Tag size={15} />
                     Category
                   </div>
 
-                  <span className={`category-badge category-${categoryClass}`}>
+                  <span
+                    className={`category-badge category-${categoryClass}`}
+                  >
                     {result.category || "Other"}
                   </span>
                 </div>
@@ -334,11 +331,9 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
                     {result.priority || "Medium"}
                   </span>
                 </div>
-
               </div>
 
               <div className="analysis-detail-card">
-
                 <div className="analysis-card-heading">
                   <div className="analysis-section-icon purple">
                     <FileText size={17} />
@@ -350,18 +345,14 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
                 <p className="analysis-summary">
                   {result.summary || "No summary available."}
                 </p>
-
               </div>
-
             </div>
           )}
 
           {/* ACTIONS TAB */}
           {activeTab === "actions" && (
             <div className="tab-content">
-
               <div className="analysis-detail-card">
-
                 <div className="analysis-card-heading">
                   <div className="analysis-section-icon blue">
                     <ListChecks size={17} />
@@ -378,7 +369,6 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
 
                 {result.action_items?.length > 0 ? (
                   <div className="analysis-action-list">
-
                     {result.action_items.map((item, index) => {
                       const completed = completedItems.includes(index);
 
@@ -399,29 +389,26 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
                         </button>
                       );
                     })}
-
                   </div>
                 ) : (
                   <p className="analysis-empty-text">
                     No action items identified in this email.
                   </p>
                 )}
-
               </div>
-
             </div>
           )}
 
           {/* DETAILS TAB */}
           {activeTab === "details" && (
             <div className="tab-content">
-
-              <div className={`reply-status-card ${
-                result.reply_required
-                  ? "reply-needed"
-                  : "reply-not-needed"
-              }`}>
-
+              <div
+                className={`reply-status-card ${
+                  result.reply_required
+                    ? "reply-needed"
+                    : "reply-not-needed"
+                }`}
+              >
                 <div className="reply-status-icon">
                   <MessageSquare size={18} />
                 </div>
@@ -439,19 +426,15 @@ ${selectedEmail.body || selectedEmail.snippet || ""}
                 <span className="reply-status-value">
                   {result.reply_required ? "Yes" : "No"}
                 </span>
-
               </div>
 
               <p className="analysis-disclaimer">
                 AI-generated insights. Review important decisions before acting.
               </p>
-
             </div>
           )}
-
         </div>
       )}
-
     </section>
   );
 }
